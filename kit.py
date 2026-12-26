@@ -1,6 +1,7 @@
+"""Jeu de données, modèles de classes, prédiction et affichage."""
+
 import csv
 import os
-from typing import List
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -8,278 +9,100 @@ import numpy as np
 import randmat
 import shannon
 
-"""
-Attention, ce module est un peu brouillon, des noms de 
-fonctions doivent etre changé et certaines mises à jour depuis le main.py
-"""
+# Ordre des classes : la classe i (à partir de 1) est la i-ème entrée.
+GENERATEURS = {
+    "coins": randmat.gen_coins,
+    "diag_d": randmat.gen_diag_droite,
+    "diag_g": randmat.gen_diag_gauche,
+    "centre": randmat.Get_Matrice_Centre,
+    "vline": randmat.gen_random_vline,
+    "hline": randmat.gen_random_hline,
+}
+CLASSES = list(GENERATEURS)
 
-# Affichage de l'image générée par la matrice
-def afficher_image(image):
-    plt.imshow(image, cmap='gray')
-    plt.colorbar() #barre de couleur pour l'intensité des valeurs
-    plt.show()
-
-#Créer un fichier csv pour une seule matrice d'image
-def creer_image(image, nom):
-    afficher_image(image)
-    with open(nom, 'w', newline='') as f:
-        writer = csv.writer(f)
-        for l in image :
-            writer.writerow(l)
-
-# Générer les fichiers CSV pour chaque classe d'images (ici 6)
-def generer_image_classes(nbclasse, img_classe, nom_fichier):
-    os.makedirs("img", exist_ok="True") 
-    for i in range(nbclasse):
-        dossier_classe = os.path.join("img", f"Classe_{i+1}")
-        os.makedirs(dossier_classe,exist_ok=True)
-        for j in range(1000,img_classe):
-            filename = os.path.join(dossier_classe, f"image_{j+1}.csv")
-            if i==0:
-                creer_image(randmat.gen_coins(), filename)
-            elif i==1:
-                creer_image(randmat.gen_diag_droite(), filename)
-            elif i==2:
-                creer_image(randmat.gen_diag_gauche(), filename)
-            elif i==3:
-                creer_image(randmat.Get_Matrice_Centre(), filename)
-            elif i==4:
-                creer_image(randmat.gen_random_vline(), filename)
-            elif i==5:
-                creer_image(randmat.gen_random_hline(), filename)
-    
-    print(nom_fichier + " a été généré")
-
-#Fonctions pour tester la génération de nos matrices pour n tirages
-def tester_matrice(n):
-    for i in range(n):
-        afficher_image(randmat.gen_coins())
-        afficher_image(randmat.gen_diag_gauche())
-        afficher_image(randmat.gen_diag_droite())
-        afficher_image(randmat.gen_centre())
+Images = dict[int, list[np.ndarray]]
 
 
-def calcul_classe_moyenne(A):
-    bary = np.mean(A, axis=0)  # pour chaque colonne
-    cardinal = A.shape[0]  # Nombre total d'échantillons dans la classe
-    modele_moyen = bary / cardinal  # Calcul du Modele_Moyen
-    return modele_moyen
+# --- Jeu de données ---------------------------------------------------------
 
 
-def calcul_pdf(data):
-    pdf = []
-    #data1 = copy.deepcopy(data)
-    #print(data.values())
-    for images in data.values():  # Parcours des images pour chaque classe
-        res = np.zeros(images[0].shape, dtype=float)  # Initialisation de la somme des images
-        for img in images:
-            res += img  # Somme des images
-        moyenne_images = res / len(images)  # Calcul de la moyenne des images
-        somme_modele = np.sum(moyenne_images)  # Somme des valeurs du modèle moyen
-        pdf_image = moyenne_images / somme_modele  # Calcul de la densité de probabilité
-        pdf.append(pdf_image)
-    return pdf
+def generer_images(n: int) -> Images:
+    """Génère n images aléatoires par classe, en mémoire."""
+    return {i: [gen() for _ in range(n)] for i, gen in enumerate(GENERATEURS.values(), start=1)}
 
 
-# Calculer l'entropie croisée entre chaque paire de PDF
-def CE_pdf(dic_pdf):
-    CE = np.zeros((6,6))
-    for i in range(6):
-        for j in range(6):
-            epsilon = 10**(-16)  # Petite valeur constante
-            CE[i,j] = shannon.Calculer_Entropie_Croisee(dic_pdf[i] + epsilon, dic_pdf[j] + epsilon).flatten()
-    return CE
+def creer_image(image: np.ndarray, nom: str) -> None:
+    """Écrit une image dans un fichier CSV."""
+    with open(nom, "w", newline="") as f:
+        csv.writer(f).writerows(image)
 
 
-
-def tester(n):
-    for i in range(n):
-        kit.afficher_image(randmat.Get_Matrice_Centre())
-
-
-def load_bruitee_from_csv(path: str, classe: int, image: int) -> np.ndarray:
-    """Charge une image bruitée spécifique depuis un fichier CSV"""
-    classe_folder = f"Classe_{classe}"
-    image_filename = f"{classe}_{image}_bruite.csv"  
-    image_path = os.path.join(path, classe_folder, image_filename)
-
-    with open(image_path, 'r') as f:
-        lines_read = csv.reader(f)
-        image_data = []
-        for line in lines_read:
-            image_data.append([float(x) for x in line])
-
-    return np.array(image_data, dtype=np.float64)
-
-
-def load_bruitees_range_from_csv(path: str, classe: int, n: int) -> List[np.ndarray]:
-    """Charge une plage d'images bruitées pour une classe spécifique depuis des fichiers CSV"""
-    bruitees = []
-    for i in range(n):
-        image_bruitee = load_bruitee_from_csv(path, classe, i)
-        bruitees.append(image_bruitee)
-    return bruitees
-
-
-
-def entropie_pdf(pdf_reference, pdf_bruitee):
-    return shannon.entropie_croise(pdf_reference, pdf_bruitee)
-
-def CE_img_br(images_bruitees, pdf):
-    ce = []
-    for classe, pdf_non_bruitee in enumerate(pdf, start=1):
-        entropie_croisee_classe = entropie_pdf(pdf_non_bruitee, images_bruitees)
-        ce.append(entropie_croisee_classe)
-    return ce
-
-
-# Charge les images depuis les fichiers CSV
-def creer_dic_image(n1, n2):
-    dic_images = {}
-    for i in range(1, 7):
-        dic_images[i] = []
-        for j in range(n1, n2 + 1):
-            dic_images[i].append(load_from_csv('img', i, j))
-    return dic_images
-
-#Calcule la fonction de densité de probabilité pour chaque classe
-def creer_dic_pdf(data):
-    dic_pdf = {}  
-    for classe, lpixels in data.items():
-        dic_pdf[classe] = calcul_pdf(lpixels)
-    return dic_pdf
-
-
-def creer_dic_image_bruite(n1, n2):
-    dic_images = {}
-    for i in range(1, 7):
-        dic_images[i] = []
-        for j in range(n1, n2 + 1):
-            dic_images[i].append(load_bruitee_from_csv("images_bruitees", i, j))
-    return dic_images
-
-
-def afficher_matrice(mat, titre):
-    dossier = "png"
-    os.makedirs(dossier, exist_ok=True)
-    nom = titre.replace(' ', '_')
-    if not nom.endswith(".png"):
-            nom = nom + ".png"
-    chemin = os.path.join(dossier, nom)
-    plt.imshow(mat, cmap='viridis')
-    plt.colorbar()
-    classes = ["coins", "diag_g", "diag_d", "centre", "vline", "hline"]
-    #classes = ["hline", "vline", "coins", "diag_g", "diag_d", "centre"]
-    tclasses = len(classes)
-    plt.xticks(np.arange(tclasses), classes)
-    plt.yticks(np.arange(tclasses), classes)
-    plt.title(titre) 
-    plt.savefig(chemin, bbox_inches='tight', pad_inches=0)
-    plt.show()
-    plt.close()
-
-
-
-def save_to_csv_optimise(filename: str, data: "list[tuple[str, np.ndarray]]"):
-    """Sauvegarde les données dans un fichier csv.
-    
-    Chaque ligne du fichier sera au format:
-    label, px1, px2, ..., px64
-    
-    Avec label le nom de la forme
-    """
-    with open(filename, 'w') as f:
-        writer = csv.writer(f)
-        
-        for label, matrix in data:
-            tmp = [label] + ['1' if x else '' for x in matrix.flatten()]
-            writer.writerow(tmp)
-
-
-def load_from_csv_optimise(filename: str) -> "list[tuple[str, np.ndarray]]":
-    """Charge les données depuis un fichier csv"""
-    res = []
-    with open(filename, 'r') as f:
-        lines_read = csv.reader(f)
-
-        for line in lines_read:
-            label = line.pop(0)
-            tmp = np.array([bool(x) for x in line])
-            matrix = np.ndarray((8, 8), dtype=bool, buffer=tmp)
-            res.append((label, matrix))
-    
-    return res
+def sauver_images(images: Images, dossier: str) -> None:
+    """Écrit les images dans dossier/Classe_i/image_j.csv."""
+    for classe, liste in images.items():
+        dossier_classe = os.path.join(dossier, f"Classe_{classe}")
+        os.makedirs(dossier_classe, exist_ok=True)
+        for j, image in enumerate(liste, start=1):
+            creer_image(image, os.path.join(dossier_classe, f"image_{j}.csv"))
 
 
 def load_from_csv(path: str, classe: int, image: int) -> np.ndarray:
-    """Charge une image spécifique depuis un fichier CSV"""
-    classe_folder = f"Classe_{classe}"
-    image_filename = f"image_{image}.csv"
-    image_path = os.path.join(path, classe_folder, image_filename)
-
-    with open(image_path, 'r') as f:
-        lines_read = csv.reader(f)
-        image_data = []
-        for line in lines_read:
-            image_data.append([(float(x)) for x in line])
-
-    return np.array(image_data, dtype=np.float64)
-
-"""
-Charge n image de chaque classe
-"""
-def charger_image(n):
-    i=1
-    while i<=6:
-        j=1
-        while j<=n:
-            afficher_image(load_from_csv('img', i, j))
-            j+=1
-        i+=1
+    """Charge une image depuis dossier/Classe_i/image_j.csv."""
+    with open(os.path.join(path, f"Classe_{classe}", f"image_{image}.csv")) as f:
+        return np.array([[float(x) for x in ligne] for ligne in csv.reader(f)], dtype=np.float64)
 
 
-def charger_csv(n):
-    i=1
-    L=[]
-    while i<=6:
-        j=1
-        while j<=n:
-            L.append(load_from_csv('img', i, j))
-            j+=1
-        i+=1
-    return L
+def creer_dic_image(n1: int, n2: int, dossier: str = "img") -> Images:
+    """Charge les images n1 à n2 (incluses) de chaque classe."""
+    return {
+        i: [load_from_csv(dossier, i, j) for j in range(n1, n2 + 1)]
+        for i in range(1, len(CLASSES) + 1)
+    }
 
 
-def sauver_rendu(image, nom):
-    dossier = "rendu"
-    os.makedirs("rendu", exist_ok="True")
-    if not nom.endswith(".csv"):
-        nom = nom + ".csv"
-    chemin = os.path.join(dossier, nom)
-    creer_image(image, chemin)
+# --- Modèles et prédiction --------------------------------------------------
 
 
-
-def calcul_pdf_single(image_bruite):
-    somme_image = np.sum(image_bruite)  # Somme des valeurs de l'image brute
-    pdf_image = image_bruite / somme_image  # Calcul de la densité de probabilité
-    return pdf_image
+def calcul_pdf_single(image: np.ndarray) -> np.ndarray:
+    """Normalise une image pour que ses pixels somment à 1."""
+    return image / np.sum(image)
 
 
-def predire(image_bruite, classes_images, classe_reelle):
-    r = []
-    pdf_img_br = calcul_pdf_single(image_bruite)
-    for classe, images_classe in classes_images.items():
-        pdf_classe = calcul_pdf_single(images_classe)
-        entropie = shannon.Calculer_Entropie_Croisee(pdf_img_br, pdf_classe)
-        r.append(entropie)
-    print(r)
-    #kit.afficher_matrice(r, "Entropies croisées entre classes notre image bruité et chaque classe")
-    prediction = np.argmin(r)+1
-    print("Classe prédite :", prediction)
-    if prediction == classe_reelle:
-        print("La prédiction est correcte!")
-    else:
-        print("La prédiction est incorrecte.")
-    return prediction
+def calcul_pdf(data: Images) -> list[np.ndarray]:
+    """Modèle de chaque classe : image moyenne normalisée."""
+    return [calcul_pdf_single(np.mean(images, axis=0)) for images in data.values()]
 
+
+def CE_pdf(pdfs: list[np.ndarray]) -> np.ndarray:
+    """Entropie croisée entre chaque paire de modèles."""
+    return np.array([[shannon.Calculer_Entropie_Croisee(p, q) for q in pdfs] for p in pdfs])
+
+
+def predire(image: np.ndarray, pdfs: list[np.ndarray]) -> int:
+    """Classe (à partir de 1) dont le modèle a l'entropie croisée minimale."""
+    pdf_image = calcul_pdf_single(image)
+    entropies = [shannon.Calculer_Entropie_Croisee(pdf_image, pdf) for pdf in pdfs]
+    return int(np.argmin(entropies)) + 1
+
+
+# --- Affichage --------------------------------------------------------------
+
+
+def afficher_matrice(mat: np.ndarray, titre: str, chemin: str) -> None:
+    """Enregistre une matrice classe × classe sous forme d'image."""
+    fig, ax = plt.subplots()
+    fig.colorbar(ax.imshow(mat, cmap="viridis"))
+    ax.set_xticks(range(len(CLASSES)), CLASSES)
+    ax.set_yticks(range(len(CLASSES)), CLASSES)
+    ax.set_title(titre)
+    fig.savefig(chemin, bbox_inches="tight")
+    plt.close(fig)
+
+
+def afficher_image(image: np.ndarray, titre: str, chemin: str) -> None:
+    """Enregistre une image en niveaux de gris."""
+    fig, ax = plt.subplots()
+    ax.imshow(image, cmap="gray")
+    ax.set_title(titre)
+    fig.savefig(chemin, bbox_inches="tight")
+    plt.close(fig)
